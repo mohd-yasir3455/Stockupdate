@@ -38,7 +38,7 @@ export default function BuySellForm({ onTransaction, budget, onBudgetChange }) {
 
     const assets = JSON.parse(localStorage.getItem('assets') || '{}')
     const currentBudget = parseFloat(localStorage.getItem('budget') || budget)
-    const current = assets[symbol] || 0
+    const currentHolding = assets[symbol] || { qty: 0, totalCost: 0 }
 
     if (action === 'buy') {
       // Check budget
@@ -48,7 +48,11 @@ export default function BuySellForm({ onTransaction, budget, onBudgetChange }) {
         return
       }
 
-      assets[symbol] = current + parseInt(quantity)
+      // Update holding with new quantity and accumulate total cost
+      const newQty = currentHolding.qty + parseInt(quantity)
+      const newTotalCost = currentHolding.totalCost + totalCost
+      assets[symbol] = { qty: newQty, totalCost: newTotalCost }
+      
       const newBudget = currentBudget - totalCost
       localStorage.setItem('budget', newBudget.toString())
       localStorage.setItem('assets', JSON.stringify(assets))
@@ -56,14 +60,24 @@ export default function BuySellForm({ onTransaction, budget, onBudgetChange }) {
       
       setMessage(`✓ Bought ${quantity} shares of ${symbol} for ₹${totalCost.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`)
     } else {
-      if (current < quantity) {
-        setMessage(`❌ Not enough shares. You have ${current}, need ${quantity}`)
+      if (currentHolding.qty < quantity) {
+        setMessage(`❌ Not enough shares. You have ${currentHolding.qty}, need ${quantity}`)
         setTimeout(() => setMessage(''), 3000)
         return
       }
 
-      assets[symbol] = current - parseInt(quantity)
-      if (assets[symbol] === 0) delete assets[symbol]
+      // Calculate proportional cost for sold shares
+      const costPerShare = currentHolding.totalCost / currentHolding.qty
+      const costOfSoldShares = costPerShare * parseInt(quantity)
+      
+      const newQty = currentHolding.qty - parseInt(quantity)
+      const newTotalCost = currentHolding.totalCost - costOfSoldShares
+      
+      if (newQty === 0) {
+        delete assets[symbol]
+      } else {
+        assets[symbol] = { qty: newQty, totalCost: newTotalCost }
+      }
       
       const newBudget = currentBudget + totalCost
       localStorage.setItem('budget', newBudget.toString())

@@ -48,14 +48,16 @@ export default function Portfolio({ assets, budget, onBudgetChange }) {
 
   // Calculate metrics
   // Current market value of all holdings
-  const currentValue = Object.entries(assets).reduce((sum, [symbol, qty]) => {
+  const currentValue = Object.entries(assets).reduce((sum, [symbol, holding]) => {
     const price = prices[symbol]?.price || 0
+    const qty = typeof holding === 'object' ? holding.qty : holding
     return sum + price * qty
   }, 0)
 
-  const oneDayReturns = Object.entries(assets).reduce((sum, [symbol, qty]) => {
+  const oneDayReturns = Object.entries(assets).reduce((sum, [symbol, holding]) => {
     const stockData = prices[symbol]
     if (!stockData) return sum
+    const qty = typeof holding === 'object' ? holding.qty : holding
     return sum + stockData.change * qty
   }, 0)
 
@@ -69,6 +71,11 @@ export default function Portfolio({ assets, budget, onBudgetChange }) {
   const totalReturnPercent = totalBudgetSpent > 0 
     ? (totalReturns / totalBudgetSpent) * 100 
     : 0
+
+  // Calculate total invested amount
+  const totalInvestedAmount = Object.values(assets).reduce((sum, holding) => {
+    return sum + (typeof holding === 'object' ? holding.totalCost : 0)
+  }, 0)
 
   // Generate sparkline data
   const getSparklineData = (changePercent) => {
@@ -135,8 +142,8 @@ export default function Portfolio({ assets, budget, onBudgetChange }) {
 
         <div className="bg-slate-700 rounded-lg p-4">
           <p className="text-gray-400 text-sm mb-1">Invested</p>
-          <p className="text-2xl font-bold text-white">₹{totalBudgetSpent.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
-          <p className="text-xs text-gray-500 mt-1">From budget</p>
+          <p className="text-2xl font-bold text-white">₹{totalInvestedAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+          <p className="text-xs text-gray-500 mt-1">Total spent</p>
         </div>
 
         <div className="bg-slate-700 rounded-lg p-4">
@@ -192,13 +199,19 @@ export default function Portfolio({ assets, budget, onBudgetChange }) {
               </tr>
             </thead>
             <tbody>
-              {Object.entries(assets).map(([symbol, qty]) => {
+              {Object.entries(assets).map(([symbol, holding]) => {
                 const stockData = prices[symbol]
                 if (!stockData) return null
-
-                const investedAmt = stockData.price * qty
+                
+                const qty = typeof holding === 'object' ? holding.qty : holding
+                const totalCostOfHolding = typeof holding === 'object' ? holding.totalCost : 0
+                const avgBuyPrice = qty > 0 ? totalCostOfHolding / qty : 0
+                const currentPrice = stockData.price
+                const currentValue = currentPrice * qty
+                const gainLoss = currentValue - totalCostOfHolding
+                const gainLossPercent = totalCostOfHolding > 0 ? (gainLoss / totalCostOfHolding) * 100 : 0
                 const dayReturn = stockData.change * qty
-                const dayReturnPercent = (stockData.change / stockData.price) * 100
+                const dayReturnPercent = (stockData.change / currentPrice) * 100
 
                 return (
                   <tr key={symbol} className="border-b border-slate-700 hover:bg-slate-700/50">
@@ -209,28 +222,28 @@ export default function Portfolio({ assets, budget, onBudgetChange }) {
                       </div>
                     </td>
                     <td className="text-right py-3 px-2">
-                      <p className="font-semibold text-white">₹{stockData.price.toFixed(2)}</p>
+                      <p className="font-semibold text-white">₹{currentPrice.toFixed(2)}</p>
                       <p className={`text-xs ${stockData.change >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                         {stockData.change >= 0 ? '+' : ''}₹{stockData.change.toFixed(2)} ({stockData.changePercent.toFixed(2)}%)
                       </p>
                     </td>
                     <td className="text-right py-3 px-2 text-white font-medium">{qty}</td>
                     <td className="text-right py-3 px-2 text-white font-semibold">
-                      ₹{investedAmt.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      ₹{totalCostOfHolding.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                     </td>
                     <td className="text-right py-3 px-2">
                       <div className="flex items-center justify-end gap-1">
-                        <span className={`font-semibold ${dayReturn >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                          {dayReturn >= 0 ? '+' : ''}₹{Math.abs(dayReturn).toFixed(0)}
+                        <span className={`font-semibold ${gainLoss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {gainLoss >= 0 ? '+' : ''}₹{Math.abs(gainLoss).toFixed(0)}
                         </span>
-                        {dayReturn >= 0 ? (
+                        {gainLoss >= 0 ? (
                           <BiTrendingUp className="text-green-400" size={16} />
                         ) : (
                           <BiTrendingDown className="text-red-400" size={16} />
                         )}
                       </div>
-                      <p className={`text-xs ${dayReturnPercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                        ({dayReturnPercent >= 0 ? '+' : ''}{dayReturnPercent.toFixed(2)}%)
+                      <p className={`text-xs ${gainLossPercent >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        ({gainLossPercent >= 0 ? '+' : ''}{gainLossPercent.toFixed(2)}%)
                       </p>
                     </td>
                     <td className="py-3 px-2 text-center">
